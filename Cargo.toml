@@ -1,0 +1,25 @@
+[package]
+name = "lararand"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "Randomness for Laravel Rust with the source as a config line: quantum vacuum noise from the ANU, atmospheric noise from random.org, or the system CSPRNG, chained with fallbacks."
+repository = "https://github.com/edulazaro/lararand-rust"
+readme = "README.md"
+keywords = ["laravel", "random", "quantum", "csprng", "shuffle"]
+categories = ["web-programming", "algorithms"]
+include = ["src/**", "Cargo.toml", "README.md", "LICENSE.md"]
+
+[dependencies]
+laravel-rust = { version = "0.1", default-features = false }
+async-trait = "0.1"
+base64 = "0.22"
+getrandom = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
