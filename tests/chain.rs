@@ -112,6 +112,41 @@ async fn a_source_without_a_driver_uses_its_own_name(_app: Application) {
     assert_eq!(source.describe(), "Buffer(Fallback(SystemSource, RandomOrgSource))");
 }
 
+/// Only a cooldown above zero wraps a source, as in PHP. An entry that replaces a shipped one with
+/// `SourceConfig::driver` has the package's timeout and no cooldown, the way a PHP entry without a
+/// `cooldown` key has none, so the cooldown is asked for again.
+#[laravel::test(app = plain)]
+async fn replacing_a_shipped_entry_drops_its_cooldown_until_it_is_given_again(_app: Application) {
+    let mut config = lararand::LararandConfig {
+        chain: vec!["anu_public".to_owned(), "system".to_owned()],
+        ..Default::default()
+    };
+
+    assert_eq!(
+        lararand::build(&config).expect("a chain").describe(),
+        "Buffer(Fallback(Cooldown(AnuPublicSource), SystemSource))"
+    );
+
+    config
+        .sources
+        .insert("anu_public".to_owned(), lararand::SourceConfig::driver("anu_public"));
+
+    assert_eq!(
+        lararand::build(&config).expect("a chain").describe(),
+        "Buffer(Fallback(AnuPublicSource, SystemSource))"
+    );
+
+    config.sources.insert(
+        "anu_public".to_owned(),
+        lararand::SourceConfig::driver("anu_public").cooldown(120),
+    );
+
+    assert_eq!(
+        lararand::build(&config).expect("a chain").describe(),
+        "Buffer(Fallback(Cooldown(AnuPublicSource), SystemSource))"
+    );
+}
+
 #[laravel::test(app = quantum_then_system)]
 async fn a_draw_still_lands_when_the_remote_source_is_down(_app: Application) -> laravel::Result<()> {
     let http = client::fake().with(

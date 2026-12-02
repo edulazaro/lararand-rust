@@ -133,7 +133,8 @@ config.section_mut::<LararandConfig>().chain = ["anu_public", "anu_quantum", "ra
     .to_vec();
 ```
 
-The provider folds it, gives each source its own cooldown and puts one buffer over the whole thing:
+The provider folds it, wraps each source whose `cooldown` is above zero in its own `Cooldown`, and puts one
+buffer over the whole thing. With the shipped config that is every source but `system`:
 
 ```
 Buffer( Fallback( Cooldown(AnuPublicSource),
@@ -141,7 +142,10 @@ Buffer( Fallback( Cooldown(AnuPublicSource),
         Fallback( Cooldown(RandomOrgSource), SystemSource ))))
 ```
 
-`lararand::describe().await?` prints exactly that for the chain your application runs.
+`lararand::describe().await?` prints exactly that for the chain your application runs. A source whose
+cooldown is zero is printed without `Cooldown(...)`, so `["anu_public", "system"]` is
+`Buffer(Fallback(Cooldown(AnuPublicSource), SystemSource))` and the same chain with `anu_public` at a
+cooldown of 0 is `Buffer(Fallback(AnuPublicSource, SystemSource))`.
 
 A list rather than one source plus a `fallback` flag, because a flag is a boolean that secretly names a
 source: it says "yes" and the code decides the backup is the CSPRNG. Here the backup is written down,
@@ -181,6 +185,12 @@ on finding out it has recovered:
 | `anu_public`   | 1 request / minute | 2 min    | The window is a minute, and probing is free |
 | `anu_quantum`  | 100 / month (free) | 10 days  | A probe is 1% of the month; 10 days is 3    |
 | `random_org`   | 1,000 / day        | 1 hour   | 24 of 1,000 a day, to recover the same day  |
+
+The cooldown is a number of seconds on each entry of `sources`, and zero means none: a source with a
+cooldown of 0 is not wrapped at all. The shipped entries carry the values in the table (`system` has none,
+because it cannot fail). An entry you write yourself starts with no cooldown, so replacing a shipped one
+with `SourceConfig::driver("anu_public")` drops its default; give it back with `.cooldown(120)`, or edit
+the entry in place. This is what PHP does when you replace the array of a source without a `cooldown` key.
 
 The state lives in your application's default cache store and is SHARED, so one worker learning that
 the quota is gone spares every other worker from finding out too.
@@ -251,11 +261,13 @@ Application::configure().with_providers(|providers| {
 ```
 
 To test the remote sources, fake the HTTP client, and prevent stray requests so that a forgotten fake
-fails instead of reaching the real API, which Laravel Rust's fake allows by default:
+fails instead of reaching the real API, which Laravel Rust's fake allows by default. Each source has its
+own host, so match the one in your chain: `qrng.anu.edu.au*` for `anu_public`,
+`api.quantumnumbers.anu.edu.au*` for `anu_quantum` and `api.random.org*` for `random_org`:
 
 ```rust
 let http = client::fake()
-    .with("qrng.anu.edu.au*", json!({ "success": true, "data": [0, 127, 255, 42] }))
+    .with("api.quantumnumbers.anu.edu.au*", json!({ "success": true, "data": [0, 127, 255, 42] }))
     .prevent_stray_requests();
 ```
 
@@ -293,7 +305,8 @@ directly.
 - **The chain is built when the `Randomness` is first resolved**, as in PHP, and the cooldown resolves the
   default cache store on every call, so that a store that is missing or down fails open.
 - **Config entries are typed.** A source is a `SourceConfig` with a `driver`, a `key`, a `timeout` and
-  a `cooldown`; a source without a `driver` uses its name as the driver. The sources the package ships
+  a `cooldown` (zero, the default of `SourceConfig::driver`, means none); a source without a `driver`
+  uses its name as the driver. The sources the package ships
   are in `LararandConfig::default()`. A custom driver class cannot be named from config, as in PHP
   (`make` only knows the four), so use `.using(source)`.
 - **Two things PHP does not have.** `describe()` prints the shape of the chain, and
